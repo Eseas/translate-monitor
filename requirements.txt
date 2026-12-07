@@ -1,0 +1,8 @@
+anthropic
+fugashi
+unidic-lite
+mss>=10
+pillow
+pyobjc-framework-Vision
+pyobjc-framework-Quartz
+pywebview

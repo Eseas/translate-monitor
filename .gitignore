@@ -1,0 +1,20 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# build output (./build_app.sh, build_dicts.py)
+*.app/
+translator/tm-translate
+data/
+
+# personal state: settings, usage, word list (API keys live outside the project)
+config.json
+usage.json
+usage.json.tmp
+vocab.json
+secrets.json
+
+# local tools
+.DS_Store
+.claude/
