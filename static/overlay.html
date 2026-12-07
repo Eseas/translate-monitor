@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>Translate Monitor Overlay</title>
+<style>
+  :root { --fs: 22px; --bg: 0.86; --sound: #f3c86b; --new: #ff8a73; }
+  html, body { margin: 0; background: transparent; overflow: hidden; }
+  body { font: 13px/1.5 -apple-system, "Apple SD Gothic Neo", "Hiragino Sans", sans-serif; color: #f2f1ee;
+         -webkit-user-select: none; user-select: none; }
+  #card { margin: 4px; border-radius: 12px; background: rgba(22, 22, 26, var(--bg));
+          border: 1px solid rgba(255,255,255,.12); box-shadow: 0 1px 4px rgba(0,0,0,.3); overflow: hidden; }
+  #bar { display: flex; align-items: center; gap: 4px; padding: 4px 8px; cursor: move;
+         background: rgba(255,255,255,.05); border-bottom: 1px solid rgba(255,255,255,.08); }
+  #bar .dot { width: 8px; height: 8px; border-radius: 50%; background: #888; flex: none; }
+  .dot.watching { background: #6cc283 !important; } .dot.reading { background: #7fb2e5 !important; }
+  .dot.error { background: #ff7b6b !important; }
+  #status { font-size: 11px; color: #aaa; margin-right: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #bar button { font: inherit; font-size: 11px; color: #ddd; background: transparent; border: 1px solid transparent;
+                border-radius: 5px; padding: 1px 6px; cursor: pointer; }
+  #bar button:hover { border-color: rgba(255,255,255,.25); background: rgba(255,255,255,.08); }
+  #body { padding: 6px 12px 10px; max-height: calc(100vh - 44px); overflow-y: auto; }
+  #orig { font-family: "Hiragino Mincho ProN", "Hiragino Sans", serif; font-size: var(--fs); line-height: 2.1; }
+  .sent { display: block; }
+  .tok { cursor: pointer; border-radius: 3px; }
+  .tok:hover { background: rgba(255,255,255,.14); }
+  .tok.sel { outline: 1.5px solid #7fb2e5; }
+  .tok.st-sound { background: rgba(243,200,107,.22); box-shadow: inset 0 -2px 0 var(--sound); }
+  .tok.st-sound rt { color: var(--sound); font-weight: 700; }
+  .tok.st-new.kanji { box-shadow: inset 0 -2px 0 var(--new); }
+  .grp.conj { border-bottom: 1px dotted rgba(255,255,255,.35); }
+  rt { font-size: max(10px, calc(var(--fs) * 0.45)); color: #b9b6ae; font-family: "Hiragino Sans", sans-serif; }
+  .hover-rt rt { visibility: hidden; } .hover-rt .tok:hover rt { visibility: visible; }
+  .block { padding: 2px 0 6px; }
+  .block + .block { border-top: 1px solid rgba(255,255,255,.1); padding-top: 6px; }
+  .btr { font-size: calc(var(--fs) * 0.68); color: #fff; line-height: 1.45; margin-top: -2px; white-space: pre-wrap;
+         -webkit-user-select: text; user-select: text; }
+  .btr.dim { color: #888; font-size: 11px; }
+  #bar button.on { color: #f3c86b; }
+  body.collapsed #body { display: none; }
+  #meter { padding: 4px 12px 5px; font-size: 11px; color: #aaa; border-bottom: 1px solid rgba(255,255,255,.06); }
+  #meter .mbar { height: 3px; background: rgba(255,255,255,.12); border-radius: 2px; margin-top: 3px; overflow: hidden; }
+  #meter .mbar i { display: block; height: 100%; background: #6cc283; }
+  #meter.warn .mbar i { background: #f3c86b; } #meter.over .mbar i { background: #ff7b6b; }
+  #meter .note { color: #f3c86b; }
+  #trans { font-size: calc(var(--fs) * 0.72); color: #fff; margin-top: 4px; padding-top: 6px;
+           border-top: 1px solid rgba(255,255,255,.1); white-space: pre-wrap; -webkit-user-select: text; user-select: text; }
+  #trans.dim { color: #999; font-size: 12px; }
+  #trans .src { font-size: 10px; color: #8d8a83; border: 1px solid rgba(255,255,255,.18); border-radius: 6px; padding: 0 5px; vertical-align: middle; }
+  #info .gl { color: #bdb9b0; }
+  #info { font-size: 12px; color: #d8d5cd; margin-top: 6px; padding: 6px 8px; border-radius: 8px;
+          background: rgba(255,255,255,.07); display: none; }
+  #info .w { font-family: "Hiragino Sans", sans-serif; font-size: 15px; color: #fff; }
+  #info .tag { display: inline-block; font-size: 11px; padding: 0 6px; border-radius: 8px; border: 1px solid rgba(255,255,255,.25); margin-left: 4px; }
+  #info .k { margin-right: 10px; white-space: nowrap; }
+  #info button { font: inherit; font-size: 11px; color: #ddd; background: rgba(255,255,255,.08);
+                 border: 1px solid rgba(255,255,255,.2); border-radius: 5px; padding: 0 6px; cursor: pointer; margin-left: 4px; }
+  #info button.on { background: #4a78a8; border-color: #4a78a8; color: #fff; }
+  .err { color: #ff9b8b; font-size: 12px; }
+  .empty { color: #999; font-size: 13px; font-family: -apple-system, sans-serif; }
+  .perm { background: rgba(255,120,90,.15); border: 1px solid rgba(255,120,90,.5); border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; font-size: 13px; }
+  .perm button { font-size: 12px; padding: 2px 8px; border-radius: 5px; cursor: pointer; }
+  ruby { ruby-align: center; }
+</style>
+</head>
+<body>
+<div id="card">
+  <div id="bar" class="pywebview-drag-region">
+    <span class="dot" id="dot"></span><span id="status">연결 중…</span>
+    <button id="bEngine" title="번역 엔진 바꾸기 (Apple 무료 → 키를 저장한 Google·Azure·DeepL → Claude)">Apple</button>
+    <button id="bSmaller" title="글자 작게">가−</button>
+    <button id="bBigger" title="글자 크게">가+</button>
+    <button id="bRuby" title="후리가나 표시 방식">ふ</button>
+    <button id="bOpacity" title="배경 투명도">◐</button>
+    <button id="bExplain" title="Claude로 자세한 번역·문법 설명 (유료)">Claude</button>
+    <button id="bPause" title="일시정지">⏸</button>
+    <button id="bRegion" title="드래그해서 읽을 영역 선택">영역</button>
+    <button id="bFull" title="마우스가 있는 화면 전체 읽기 (다시 누르면 이전 영역)">전체</button>
+    <button id="bLabels" title="화면의 문구 바로 아래에 번역 자막 표시 (끔 → 번역 → 원문+번역)">자막</button>
+    <button id="bCollapse" title="오버레이 접기/펼치기">▾</button>
+    <button id="bPanel" title="자세히 보기 창">상세</button>
+    <button id="bQuit" title="종료">✕</button>
+  </div>
+  <div id="meter" style="display:none"><div class="mtext"></div><div class="mbar"><i></i></div></div>
+  <div id="body">
+<div id="perm" class="perm" style="display:none">화면 기록 권한이 없어 배경화면만 보입니다.<br>
+      시스템 설정에서 <b>Translate Monitor</b>를 켜고 다시 시작하세요.
+      <div style="margin-top:6px"><button id="bPrivacy">설정 열기</button> <button id="bRestart">다시 시작</button></div></div>
+    <div id="orig"><span class="empty">연결 중…</span></div>
+    <div id="trans" class="dim"></div>
+    <div id="info"></div>
+    <div id="err" class="err"></div>
+  </div>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const KANJI = /[㐀-鿿豈-﫿々]/;
+const native = () => window.pywebview && window.pywebview.api;
+const RUBY_MODES = ["smart", "all", "hover"], RUBY_LABEL = {smart: "ふ:모르는것", all: "ふ:전부", hover: "ふ:숨김"};
+const STATUS = {"no-permission": "화면 기록 권한 필요", watching: "감시 중", reading: "읽는 중…", paused: "일시정지", "no-region": "‘영역’을 눌러 읽을 곳을 고르세요", error: "오류", idle: "준비"};
+
+let S = null, selected = null, lastText = null;
+let fs = +(localStorage.getItem("ov.fs") || 22);
+let rubyMode = localStorage.getItem("ov.ruby") || "smart";
+let bg = +(localStorage.getItem("ov.bg") || 0.86);
+
+function applyPrefs() {
+  document.documentElement.style.setProperty("--fs", fs + "px");
+  document.documentElement.style.setProperty("--bg", bg);
+  $("bRuby").textContent = RUBY_LABEL[rubyMode];
+  localStorage.setItem("ov.fs", fs); localStorage.setItem("ov.ruby", rubyMode); localStorage.setItem("ov.bg", bg);
+}
+
+async function api(path, body) {
+  const r = await fetch(path, body === undefined ? {} : {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+  return r.json();
+}
+
+async function poll() {
+  let since = -1;
+  for (;;) {
+    try { const s = await api(`/api/state?since=${since}`); since = s.version; S = s; render(); }
+    catch (e) { $("status").textContent = "백엔드 연결 끊김"; await new Promise(r => setTimeout(r, 1500)); }
+  }
+}
+
+function tokRuby(t) {
+  const show = rubyMode !== "smart" || t.status !== "known";
+  return t.ruby.map(([txt, rt]) => rt && show ? `<ruby>${esc(txt)}<rt>${esc(rt)}</rt></ruby>` : esc(txt)).join("");
+}
+
+function render() {
+  if (S.text !== lastText) { lastText = S.text; selected = null; }
+  if (S.selected) selected = S.selected;
+  $("dot").className = "dot " + S.status;
+  $("perm").style.display = S.status === "no-permission" ? "block" : "none";
+  $("status").textContent = STATUS[S.status] + (S.analyzing ? " · 번역 중…" : "");
+  $("bPause").textContent = S.paused ? "▶" : "⏸";
+  $("err").textContent = S.error || "";
+  const o = $("orig");
+  o.classList.toggle("hover-rt", rubyMode === "hover");
+  if (!S.sentences.length) {
+    o.innerHTML = `<span class="empty">${S.region ? "영역 안에 일본어가 보이지 않습니다." : "‘영역’ 버튼으로 읽을 화면 부분을 지정하세요."}</span>`;
+  } else {
+    const sentHTML = (si) => `<span class="sent">` + S.sentences[si].map((g, gi) =>
+      `<span class="grp${g.tokens.length > 1 ? " conj" : ""}">` + g.tokens.map((t, ti) => {
+        const sel = selected && selected.si === si && selected.gi === gi && selected.ti === ti;
+        return `<span class="tok ${t.status ? "st-" + t.status : ""} ${t.kanji ? "kanji" : ""} ${sel ? "sel" : ""}" data-k="${si},${gi},${ti}">${tokRuby(t)}</span>`;
+      }).join("") + (g.tokens.at(-1).space ? " " : "") + `</span>`).join("") + `</span>`;
+    const blocks = S.blocks && S.blocks.length ? S.blocks : [{text: S.text, s0: 0, s1: S.sentences.length}];
+    // one card per paragraph / speech bubble: original, then its own translation
+    o.innerHTML = blocks.map(b => {
+      let html = "";
+      for (let si = b.s0; si < b.s1; si++) html += sentHTML(si);
+      const btr = S.block_tr[b.text];
+      return `<div class="block">${html}<div class="btr${btr ? "" : " dim"}">${btr ? esc(btr) : (S.translator_status === "ready" ? "번역 중…" : "")}</div></div>`;
+    }).join("");
+  }
+  // per-block Apple translations sit under each block; Claude's (whole-text) translation goes here
+  const a = S.analysis, fresh = a && S.analysis_text === S.text;
+  let tr = "", src = "";
+  if (fresh) { tr = a.translation; src = "Claude"; }
+  else if (S.analyzing) { tr = ""; src = ""; }
+  $("trans").style.display = tr || S.analyzing || (S.text && S.translator_status !== "ready") ? "block" : "none";
+  $("trans").className = tr ? "" : "dim";
+  $("trans").innerHTML = tr ? `${esc(tr)} <span class="src">${src}</span>` :
+    esc(S.analyzing ? "Claude가 분석 중…" : S.translator_msg);
+  renderMeter();
+  renderHotkeys();
+  $("bLabels").textContent = LABEL_TEXT[S.labels] || "자막";
+  $("bLabels").classList.toggle("on", S.labels !== "off");
+  renderInfo();
+  fit();
+}
+
+function renderInfo() {
+  const g = selected && S.sentences[selected.si] && S.sentences[selected.si][selected.gi];
+  const t = g && g.tokens[selected.ti];
+  if (!t) { $("info").style.display = "none"; return; }
+  const w = S.analysis && S.analysis.words.find(x => x.word === t.base);
+  const ks = (t.kanji_info || []).map(ki => {
+    const k = S.analysis && S.analysis.kanji.find(x => x.char === ki.ch);
+    const ko = k ? k.hun_eum : ki.ko.split(",")[0];
+    return `<span class="k">${esc(ki.ch)} <b>${esc(ko)}</b> <span class="gl">${esc(ki.meaning.split(";")[0])}</span></span>`;
+  }).join("");
+  const hanja = w && w.hanja_ko ? w.hanja_ko : (t.hanja_ko ? "한자음 " + t.hanja_ko : "");
+  const meaning = w ? esc(w.meaning) : (t.gloss ? `<span class="gl">${esc(t.gloss)}</span>` : "");
+  const chain = g.tokens.length > 1 ? `<div style="margin-top:3px">${g.tokens.map(x => esc(x.base) + (x.aux_ko ? `<span style="color:#aaa">(${esc(x.aux_ko)})</span>` : "")).join(" + ")}</div>` : "";
+  const st = t.status;
+  $("info").style.display = "block";
+  $("info").innerHTML = `<span class="w">${esc(t.base)}</span> <span>${esc(t.base_reading)}</span>
+    <span class="tag">${esc(t.pos_ko)}</span>${t.cform ? `<span class="tag">${esc(t.cform.split("-")[0])}</span>` : ""}
+    ${hanja ? `<span class="tag">${esc(hanja)}</span>` : ""}
+    ${meaning ? `<div style="margin-top:2px">${meaning}</div>` : ""}
+    ${ks ? `<div style="margin-top:3px">${ks}</div>` : ""}${chain}
+    ${st ? `<div style="margin-top:4px">
+      <button data-st="new" class="${st === "new" ? "on" : ""}">모름</button>
+      <button data-st="sound" class="${st === "sound" ? "on" : ""}">소리로 앎</button>
+      ${t.kanji ? `<button data-st="known" class="${st === "known" ? "on" : ""}">한자도 앎</button>` : ""}</div>` : ""}`;
+  $("info").querySelectorAll("[data-st]").forEach(b => b.onclick = () =>
+    api("/api/vocab", {base: t.base, base_reading: t.base_reading, state: b.dataset.st}));
+}
+
+const ENGINE_NAME = {apple: "Apple", google: "Google", azure: "Azure", deepl: "DeepL", claude: "Claude"};
+const ENGINE_ORDER = ["apple", "google", "azure", "deepl", "claude"];
+const CHAR_ENGINES = ["google", "azure", "deepl"];
+const fmt = (n) => n.toLocaleString("ko-KR");
+
+// show the hotkeys in the button tooltips, and the region mode on the 전체 button
+function renderHotkeys() {
+  const hk = S.hotkeys || {};
+  $("bRegion").title = `드래그해서 읽을 영역 선택 (${hk.region || ""})`;
+  $("bFull").title = `마우스가 있는 화면 전체 읽기, 다시 누르면 이전 영역 (${hk.full || ""})`;
+  $("bFull").classList.toggle("on", !!S.region_full);
+}
+
+// usage of the paid engine in use, with how close it is to its limit
+function renderMeter() {
+  const e = S.engine, u = S.usage, m = $("meter");
+  $("bEngine").textContent = "번역:" + ENGINE_NAME[e];
+  $("bEngine").classList.toggle("on", e !== "apple");
+  if (e === "apple" && !S.engine_note) { m.style.display = "none"; return; }
+  let text = "", ratio = 0;
+  if (CHAR_ENGINES.includes(e)) {
+    const chars = u[e + "_chars"], limit = u[e + "_limit"], usd = u[e + "_usd"];
+    ratio = chars / limit;
+    text = `${ENGINE_NAME[e]} 이번 달 ${fmt(chars)} / ${fmt(limit)}자 (무료 ${fmt(u[e + "_free"])}자)` +
+      (usd > 0 ? ` · 초과 요금 약 $${usd.toFixed(2)}` : ` (${Math.floor(ratio * 100)}%)`);
+  } else if (e === "claude") {
+    ratio = u.claude_budget ? u.claude_usd / u.claude_budget : 1;
+    text = `Claude 이번 달 약 $${u.claude_usd.toFixed(2)} / 예산 $${u.claude_budget.toFixed(2)} · ${fmt(u.claude_calls)}회`;
+  }
+  m.style.display = "block";
+  m.className = ratio >= 1 ? "over" : ratio >= 0.8 ? "warn" : "";
+  m.querySelector(".mtext").innerHTML = esc(text) + (S.engine_note ? ` <span class="note">· ${esc(S.engine_note)}</span>` : "");
+  m.querySelector(".mbar").style.display = e === "apple" ? "none" : "block";
+  m.querySelector(".mbar i").style.width = Math.min(100, ratio * 100) + "%";
+}
+
+let fitTimer = null;
+function fit() {
+  clearTimeout(fitTimer);
+  fitTimer = setTimeout(() => { if (native()) native().fit(Math.ceil($("card").scrollHeight + 8)); }, 30);
+}
+
+$("orig").addEventListener("click", e => {
+  const el = e.target.closest(".tok"); if (!el) return;
+  const [si, gi, ti] = el.dataset.k.split(",").map(Number);
+  const same = selected && selected.si === si && selected.gi === gi && selected.ti === ti;
+  selected = same ? null : {si, gi, ti};
+  api("/api/select", {selected}); render();
+});
+$("bSmaller").onclick = () => { fs = Math.max(12, fs - 2); applyPrefs(); fit(); };
+$("bBigger").onclick = () => { fs = Math.min(48, fs + 2); applyPrefs(); fit(); };
+$("bRuby").onclick = () => { rubyMode = RUBY_MODES[(RUBY_MODES.indexOf(rubyMode) + 1) % 3]; applyPrefs(); render(); };
+$("bOpacity").onclick = () => { bg = bg >= 0.95 ? 0.55 : Math.round((bg + 0.15) * 100) / 100; applyPrefs(); };
+// cycle through the engines that can be used (character engines only once their key is saved)
+$("bEngine").onclick = () => {
+  const order = ENGINE_ORDER.filter(e => e === S.engine || !CHAR_ENGINES.includes(e) || S.keys_set[e]);
+  api("/api/engine", {engine: order[(order.indexOf(S.engine) + 1) % order.length]});
+};
+$("bExplain").onclick = () => api("/api/explain", {});
+$("bPause").onclick = () => api("/api/pause", {paused: !S.paused});
+$("bRegion").onclick = () => native() ? native().select_region() : window.open("/", "_blank");
+$("bFull").onclick = () => native() && native().toggle_full();
+const LABEL_MODES = ["tr", "full", "off"], LABEL_TEXT = {tr: "자막:번역", full: "자막:원문+번역", off: "자막:끔"};
+$("bLabels").onclick = () => api("/api/labels", {mode: LABEL_MODES[(LABEL_MODES.indexOf(S.labels) + 1) % 3]});
+let collapsed = localStorage.getItem("ov.collapsed") === "1";
+function applyCollapse() { document.body.classList.toggle("collapsed", collapsed); $("bCollapse").textContent = collapsed ? "▸" : "▾"; fit(); }
+$("bCollapse").onclick = () => { collapsed = !collapsed; localStorage.setItem("ov.collapsed", collapsed ? "1" : "0"); applyCollapse(); };
+applyCollapse();
+$("bPanel").onclick = () => native() ? native().toggle_panel() : window.open("/", "_blank");
+$("bQuit").onclick = () => native() && native().quit();
+
+applyPrefs();
+$("bPrivacy").onclick = () => api("/api/open_privacy", {});
+$("bRestart").onclick = () => api("/api/restart", {});
+poll();
+</script>
+</body>
+</html>
