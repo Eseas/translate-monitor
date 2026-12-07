@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; width: 1280px; height: 800px; overflow: hidden; }
+  body { font-family: "Hiragino Sans", sans-serif; background: #eef1f5; color: #222; }
+  .top { height: 52px; background: #2b3a55; color: #fff; display: flex; align-items: center; padding: 0 28px; font-size: 20px; letter-spacing: .05em; }
+  .page { position: absolute; left: 60px; top: 90px; width: 640px; }
+  h1 { font-size: 30px; margin: 0 0 26px; }
+  p { font-size: 21px; line-height: 1.7; margin: 0 0 26px; }
+  .game { position: absolute; left: 760px; top: 90px; width: 470px; height: 640px; border-radius: 14px; overflow: hidden;
+          background: linear-gradient(#9ec5e8, #f4d9b0 70%, #c9a77c); }
+  .sun { position: absolute; left: 330px; top: 60px; width: 90px; height: 90px; border-radius: 50%; background: #fff3c4; }
+  .hill { position: absolute; left: -60px; top: 330px; width: 600px; height: 300px; border-radius: 50%; background: #8fb37a; }
+  .box { position: absolute; left: 20px; right: 20px; bottom: 22px; background: rgba(255,255,255,.93); border-radius: 12px;
+         padding: 16px 20px; border: 3px solid #5a4632; }
+  .name { font-size: 19px; color: #7a3b16; margin-bottom: 8px; font-weight: 600; }
+  .line { font-size: 23px; line-height: 1.6; }
+</style>
+</head>
+<body>
+  <div class="top">にほんご日記</div>
+  <div class="page">
+    <h1>今日の勉強</h1>
+    <p>友達と一緒に図書館で勉強しました。</p>
+    <p>漢字は難しいけど、毎日少しずつ覚えています。</p>
+    <p>来年は日本へ旅行に行きたいです。</p>
+  </div>
+  <div class="game">
+    <div class="sun"></div><div class="hill"></div>
+    <div class="box">
+      <div class="name">さくら</div>
+      <div class="line">この問題は簡単だと思っていたのに、<br>全然解けなかった……</div>
+    </div>
+  </div>
+</body>
+</html>
