@@ -26,6 +26,10 @@ panel = None
 panel_visible = False
 selector = None       # full-screen layer for dragging out a region
 prev_app = None       # app that was in front before the selector took focus
+hidden = False        # running in the background: no windows, only the menu bar icon
+paused_by_hide = False  # reading was paused because we went to the background
+status_item = None
+menu_target = None
 
 
 def ns(win):
@@ -131,9 +135,126 @@ def toggle_full_screen():
         app.set_region(full)
 
 
+def hide_windows():
+    """Go to the background: hide every window, stop reading the screen, keep the menu bar icon."""
+    global hidden, paused_by_hide, panel_visible
+    hide_selector()
+    for win in (overlay, labels, panel):
+        w = ns(win)
+        if w is not None:
+            w.orderOut_(None)
+    panel_visible = False
+    if not hidden and not app.state["paused"]:
+        app.set_paused(True)  # nothing is shown, so don't read the screen or pay for translations
+        paused_by_hide = True
+    hidden = True
+
+
+def show_windows():
+    global hidden, paused_by_hide
+    if not hidden:
+        return
+    hidden = False
+    for win in (labels, overlay):
+        w = ns(win)
+        if w is not None:
+            w.orderFrontRegardless()
+    place_labels(app.config.get("region"))
+    place_overlay(app.config.get("region"))
+    if paused_by_hide and app.state["paused"]:
+        app.set_paused(False)
+    paused_by_hide = False
+
+
+def toggle_windows():
+    show_windows() if hidden else hide_windows()
+
+
+def toggle_pause():
+    global paused_by_hide
+    paused_by_hide = False  # paused/resumed by hand: leave it as the user set it
+    app.toggle_pause()
+
+
+def open_panel():
+    global panel_visible
+    show_windows()
+    panel_visible = True
+    panel.show()
+    AppKit.NSApp.activateIgnoringOtherApps_(True)
+
+
+def quit_app():
+    os._exit(0)
+
+
+class MenuTarget(AppKit.NSObject):
+    """Receives the menu bar icon's menu actions; refreshes item titles each time the menu opens."""
+
+    def menuNeedsUpdate_(self, menu):
+        hk = {k: hotkeys.label(v) for k, v in app.hotkey_config().items()}
+        titles = {
+            "toggle": ("오버레이 보이기" if hidden else "오버레이 숨기기 (백그라운드)") + f"  {hk['hide']}",
+            "pause": ("다시 읽기" if app.state["paused"] else "일시정지") + f"  {hk['pause']}",
+            "region": f"영역 선택  {hk['region']}",
+            "full": f"전체화면 전환  {hk['full']}",
+        }
+        for item in menu.itemArray():
+            key = item.representedObject()
+            if key in titles:
+                item.setTitle_(titles[key])
+
+    def toggle_(self, _):
+        toggle_windows()
+
+    def pause_(self, _):
+        toggle_pause()
+
+    def region_(self, _):
+        show_windows()
+        show_selector()
+
+    def full_(self, _):
+        show_windows()
+        toggle_full_screen()
+
+    def panel_(self, _):
+        open_panel()
+
+    def quit_(self, _):
+        quit_app()
+
+
+def setup_status_item():
+    """Menu bar icon: the way back to the app when it runs in the background."""
+    global status_item, menu_target
+    status_item = AppKit.NSStatusBar.systemStatusBar().statusItemWithLength_(AppKit.NSVariableStatusItemLength)
+    status_item.button().setTitle_("訳")
+    status_item.button().setToolTip_("Translate Monitor")
+    menu_target = MenuTarget.alloc().init()
+    menu = AppKit.NSMenu.alloc().init()
+    menu.setDelegate_(menu_target)
+    for key, sel in (("toggle", "toggle:"), ("pause", "pause:"), (None, None), ("region", "region:"),
+                     ("full", "full:"), ("panel", "panel:"), (None, None), ("quit", "quit:")):
+        if key is None:
+            menu.addItem_(AppKit.NSMenuItem.separatorItem())
+            continue
+        title = {"panel": "상세 창 열기", "quit": "Translate Monitor 종료"}.get(key, key)
+        item = AppKit.NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(title, sel, "")
+        item.setTarget_(menu_target)
+        item.setRepresentedObject_(key)
+        menu.addItem_(item)
+    status_item.setMenu_(menu)
+
+
 def register_hotkeys():
     cfg = app.hotkey_config()
-    actions = {"region": show_selector, "full": toggle_full_screen, "pause": app.toggle_pause}
+    actions = {
+        "region": lambda: (show_windows(), show_selector()),
+        "full": lambda: (show_windows(), toggle_full_screen()),
+        "pause": toggle_pause,
+        "hide": toggle_windows,
+    }
     app.ui_actions.update({k: (lambda fn=fn: AppHelper.callAfter(fn)) for k, fn in actions.items()})
     errors = hotkeys.register({cfg[k]: fn for k, fn in actions.items()})
     app.hotkey_errors = errors
@@ -197,6 +318,9 @@ class Api:
     def toggle_full(self):
         AppHelper.callAfter(toggle_full_screen)
 
+    def hide_app(self):
+        AppHelper.callAfter(hide_windows)
+
     def quit(self):
         threading.Thread(target=lambda: (time.sleep(0.05), os._exit(0)), daemon=True).start()
 
@@ -228,6 +352,7 @@ def setup_native():
         sw.setHasShadow_(False)
         sw.orderOut_(None)
     register_hotkeys()
+    setup_status_item()
     if os.path.exists(ICON):
         AppKit.NSApp.setApplicationIconImage_(AppKit.NSImage.alloc().initWithContentsOfFile_(ICON))
     if not panel_visible:
