@@ -26,8 +26,7 @@ panel = None
 panel_visible = False
 selector = None       # full-screen layer for dragging out a region
 prev_app = None       # app that was in front before the selector took focus
-hidden = False        # running in the background: no windows, only the menu bar icon
-paused_by_hide = False  # reading was paused because we went to the background
+hidden = False        # running in the background: overlay hidden, reading and on-screen labels go on
 status_item = None
 menu_target = None
 
@@ -136,34 +135,29 @@ def toggle_full_screen():
 
 
 def hide_windows():
-    """Go to the background: hide every window, stop reading the screen, keep the menu bar icon."""
-    global hidden, paused_by_hide, panel_visible
+    """Go to the background: hide the overlay and panel, but keep reading the screen and
+    translating, with the translations shown as on-screen labels (turned on while hidden if off)."""
+    global hidden, panel_visible
     hide_selector()
-    for win in (overlay, labels, panel):
+    for win in (overlay, panel):
         w = ns(win)
         if w is not None:
             w.orderOut_(None)
     panel_visible = False
-    if not hidden and not app.state["paused"]:
-        app.set_paused(True)  # nothing is shown, so don't read the screen or pay for translations
-        paused_by_hide = True
     hidden = True
+    app.update(background=True)
 
 
 def show_windows():
-    global hidden, paused_by_hide
+    global hidden
     if not hidden:
         return
     hidden = False
-    for win in (labels, overlay):
-        w = ns(win)
-        if w is not None:
-            w.orderFrontRegardless()
-    place_labels(app.config.get("region"))
+    w = ns(overlay)
+    if w is not None:
+        w.orderFrontRegardless()
     place_overlay(app.config.get("region"))
-    if paused_by_hide and app.state["paused"]:
-        app.set_paused(False)
-    paused_by_hide = False
+    app.update(background=False)
 
 
 def toggle_windows():
@@ -171,8 +165,6 @@ def toggle_windows():
 
 
 def toggle_pause():
-    global paused_by_hide
-    paused_by_hide = False  # paused/resumed by hand: leave it as the user set it
     app.toggle_pause()
 
 
@@ -194,7 +186,7 @@ class MenuTarget(AppKit.NSObject):
     def menuNeedsUpdate_(self, menu):
         hk = {k: hotkeys.label(v) for k, v in app.hotkey_config().items()}
         titles = {
-            "toggle": ("오버레이 보이기" if hidden else "오버레이 숨기기 (백그라운드)") + f"  {hk['hide']}",
+            "toggle": ("오버레이 보이기" if hidden else "오버레이 숨기기 (자막으로 번역만)") + f"  {hk['hide']}",
             "pause": ("다시 읽기" if app.state["paused"] else "일시정지") + f"  {hk['pause']}",
             "region": f"영역 선택  {hk['region']}",
             "full": f"전체화면 전환  {hk['full']}",

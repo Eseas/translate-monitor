@@ -79,7 +79,7 @@
     <button id="bLabels" title="화면의 문구 바로 아래에 번역 자막 표시 (끔 → 번역 → 원문+번역)">자막</button>
     <button id="bCollapse" title="오버레이 접기/펼치기">▾</button>
     <button id="bPanel" title="자세히 보기 창">상세</button>
-    <button id="bQuit" title="숨기기 — 백그라운드에서 계속 실행 (메뉴 막대 訳 아이콘에서 다시 보기·종료)">✕</button>
+    <button id="bQuit" title="숨기기 — 화면 읽기와 번역은 계속, 위치별 자막으로 표시 (메뉴 막대 訳 아이콘에서 다시 보기·종료)">✕</button>
   </div>
   <div id="meter" style="display:none"><div class="mtext"></div><div class="mbar"><i></i></div></div>
   <div id="body">
@@ -213,7 +213,7 @@ function renderHotkeys() {
   $("bRegion").title = `드래그해서 읽을 영역 선택 (${hk.region || ""})`;
   $("bFull").title = `마우스가 있는 화면 전체 읽기, 다시 누르면 이전 영역 (${hk.full || ""})`;
   $("bPause").title = `${S.paused ? "다시 읽기" : "일시정지"} (${hk.pause || ""})`;
-  $("bQuit").title = `숨기기 — 백그라운드에서 계속 실행 (${hk.hide || ""}로 다시 보기 · 종료는 메뉴 막대 訳 아이콘)`;
+  $("bQuit").title = `숨기기 — 화면 읽기와 번역은 계속, 위치별 자막으로 표시 (${hk.hide || ""}로 다시 보기 · 종료는 메뉴 막대 訳 아이콘)`;
   $("bFull").classList.toggle("on", !!S.region_full);
 }
 

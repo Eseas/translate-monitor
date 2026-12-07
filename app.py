@@ -74,6 +74,7 @@ state = {
     "engine_used": "apple",
     "engine_note": "",
     "label_origin": None,
+    "background": False,  # overlay hidden: keep reading and translating, show only the on-screen labels
 }
 llm_pool = ThreadPoolExecutor(max_workers=1)
 local_pool = ThreadPoolExecutor(max_workers=1)
@@ -432,6 +433,8 @@ class Handler(BaseHTTPRequestHandler):
             snap["region"] = config.get("region")
             snap["auto_explain"] = config.get("auto_explain", False)
             snap["labels"] = config.get("labels", "tr")
+            if snap["background"] and snap["labels"] == "off":
+                snap["labels"] = "tr"  # the labels are the only place translations show in the background
             snap["engine"] = current_engine()
             snap["usage"] = usage.snapshot(claude_budget())
             snap["keys_set"] = {e: engines.has_key(e) for e in CHAR_ENGINES}
