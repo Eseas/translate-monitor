@@ -212,6 +212,7 @@ function renderHotkeys() {
   const hk = S.hotkeys || {};
   $("bRegion").title = `드래그해서 읽을 영역 선택 (${hk.region || ""})`;
   $("bFull").title = `마우스가 있는 화면 전체 읽기, 다시 누르면 이전 영역 (${hk.full || ""})`;
+  $("bPause").title = `${S.paused ? "다시 읽기" : "일시정지"} (${hk.pause || ""})`;
   $("bFull").classList.toggle("on", !!S.region_full);
 }
 

@@ -98,7 +98,7 @@ translator = LocalTranslator(on_status=_translator_status)
 ENGINES = {"apple": "Apple", "google": "Google", "azure": "Azure", "deepl": "DeepL", "claude": "Claude"}
 CHAR_ENGINES = tuple(usage.CHAR_PLANS)  # billed by characters, with a monthly free tier
 hotkey_errors = {}  # combo -> why it couldn't be registered (set by desktop.py)
-ui_actions = {}     # name -> callable, filled by desktop.py ("region", "full"); also reachable via POST /api/action
+ui_actions = {}     # name -> callable, filled by desktop.py ("region", "full", "pause"); also reachable via POST /api/action
 paid_cache = {}  # (engine, text) -> translation; paid engines are never asked twice
 
 
@@ -131,11 +131,20 @@ def engine_blocked(engine):
     return ""
 
 
-DEFAULT_HOTKEYS = {"region": "ctrl+alt+r", "full": "ctrl+alt+f"}
+DEFAULT_HOTKEYS = {"region": "ctrl+alt+r", "full": "ctrl+alt+f", "pause": "ctrl+alt+p"}
 
 
 def hotkey_config():
     return {**DEFAULT_HOTKEYS, **(config.get("hotkeys") or {})}
+
+
+def set_paused(paused):
+    update(paused=bool(paused))
+    wake_event.set()
+
+
+def toggle_pause():
+    set_paused(not state["paused"])
 
 
 def set_region(region):
@@ -455,8 +464,7 @@ class Handler(BaseHTTPRequestHandler):
                 fn()
             return self._send(200 if fn else 404, {"ok": bool(fn)})
         if path == "/api/pause":
-            update(paused=bool(body.get("paused")))
-            wake_event.set()
+            set_paused(body.get("paused"))
             return self._send(200, {"ok": True})
         if path == "/api/auto":
             config["auto_explain"] = bool(body.get("auto_explain"))

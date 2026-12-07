@@ -86,10 +86,11 @@ ant auth login        # Claude를 쓸 때만 (또는 ANTHROPIC_API_KEY 설정)
 |---|---|
 | **⌃⌥R** (Control+Option+R) | 마우스가 있는 화면이 어두워지고, 드래그해서 읽을 영역을 고릅니다. `Esc`·오른쪽 클릭은 취소, `Enter`는 그 화면 전체 |
 | **⌃⌥F** (Control+Option+F) | 마우스가 있는 화면 **전체**를 읽습니다. 한 번 더 누르면 직전 영역으로 돌아갑니다 |
+| **⌃⌥P** (Control+Option+P) | **일시정지** / 다시 읽기. 화면 읽기와 번역 요청이 멈춥니다 |
 
-- 바꾸려면 `config.json`에 `"hotkeys": {"region": "ctrl+alt+r", "full": "ctrl+alt+f"}` 형식으로 적고 앱을 다시 시작합니다 (보조키: `ctrl` `alt` `shift` `cmd`, 키: 영문자·숫자).
+- 바꾸려면 `config.json`에 `"hotkeys": {"region": "ctrl+alt+r", "full": "ctrl+alt+f", "pause": "ctrl+alt+p"}` 형식으로 적고 앱을 다시 시작합니다 (보조키: `ctrl` `alt` `shift` `cmd`, 키: 영문자·숫자).
 - 다른 앱이 이미 같은 조합을 쓰고 있으면 등록에 실패하고, 상세 창의 **영역 선택** 버튼에 마우스를 올리면 이유가 보입니다.
-- 같은 동작을 스크립트(단축어·Raycast 등)에서 부를 수도 있습니다: `curl -X POST -d '{"name":"region"}' http://127.0.0.1:8765/api/action` (`full`도 가능).
+- 같은 동작을 스크립트(단축어·Raycast 등)에서 부를 수도 있습니다: `curl -X POST -d '{"name":"region"}' http://127.0.0.1:8765/api/action` (`full`, `pause`도 가능).
 
 ## 화면 보는 법
 

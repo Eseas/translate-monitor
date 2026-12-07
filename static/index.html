@@ -301,7 +301,8 @@ function renderEngine() {
   if (document.activeElement !== $("cBudget")) $("cBudget").value = u.claude_budget;
   $("engNote").textContent = S.engine_note || "";
   const hk = S.hotkeys || {}, hkErr = Object.entries(S.hotkey_errors || {});
-  $("btnRegion").title = `단축키: ${hk.region} 드래그로 영역 선택 · ${hk.full} 전체화면 전환` +
+  $("btnPause").title = `단축키: ${hk.pause}`;
+  $("btnRegion").title = `단축키: ${hk.region} 드래그로 영역 선택 · ${hk.full} 전체화면 전환 · ${hk.pause} 일시정지` +
     (hkErr.length ? "\n등록 실패: " + hkErr.map(([k, v]) => `${k} (${v})`).join(", ") : "");
 }
 

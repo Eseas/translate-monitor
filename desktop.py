@@ -133,7 +133,7 @@ def toggle_full_screen():
 
 def register_hotkeys():
     cfg = app.hotkey_config()
-    actions = {"region": show_selector, "full": toggle_full_screen}
+    actions = {"region": show_selector, "full": toggle_full_screen, "pause": app.toggle_pause}
     app.ui_actions.update({k: (lambda fn=fn: AppHelper.callAfter(fn)) for k, fn in actions.items()})
     errors = hotkeys.register({cfg[k]: fn for k, fn in actions.items()})
     app.hotkey_errors = errors
