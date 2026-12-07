@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Translate Monitor</title>
+<style>
+  :root {
+    --bg: #f6f5f1; --panel: #ffffff; --ink: #1f1d1a; --muted: #77726a; --line: #e4e1d9;
+    --accent: #2f5d8a; --sound: #f3c86b; --sound-bg: #fff4d6; --new: #c95f4b; --known: #4f8a5b;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #17181a; --panel: #212226; --ink: #ecebe7; --muted: #9b978f; --line: #34353a;
+            --accent: #8db6e0; --sound: #c99a2e; --sound-bg: #3a3120; --new: #e08a78; --known: #85c294; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 14px/1.55 -apple-system, "Apple SD Gothic Neo", "Hiragino Sans", sans-serif; }
+  .jp { font-family: "Hiragino Mincho ProN", "Hiragino Sans", serif; }
+  header { position: sticky; top: 0; z-index: 5; display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
+           padding: 10px 14px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 15px; margin: 0 8px 0 0; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); display: inline-block; }
+  .dot.watching { background: var(--known); } .dot.reading { background: var(--accent); }
+  .dot.error { background: var(--new); }
+  #statusText { color: var(--muted); font-size: 12px; margin-right: auto; }
+  button, select { font: inherit; font-size: 13px; padding: 5px 10px; border-radius: 6px; cursor: pointer;
+                   border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button:disabled { opacity: .5; cursor: default; }
+  main { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 14px; padding: 14px; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin-bottom: 14px; }
+  section h2 { font-size: 12px; letter-spacing: .04em; color: var(--muted); margin: 0 0 10px; font-weight: 600; }
+  .empty { color: var(--muted); }
+  .error { color: var(--new); white-space: pre-wrap; }
+
+  /* original text */
+  #original { font-size: 24px; line-height: 2.3; }
+  .sent { margin-bottom: 6px; }
+  .grp { border-bottom: 2px solid transparent; padding: 0 1px; }
+  .grp.conj { border-bottom-color: var(--line); }
+  .tok { cursor: pointer; border-radius: 4px; }
+  .tok:hover { background: var(--line); }
+  .tok.sel { outline: 2px solid var(--accent); }
+  .tok.st-sound { background: var(--sound-bg); box-shadow: inset 0 -3px 0 var(--sound); }
+  .tok.st-new.kanji { box-shadow: inset 0 -2px 0 var(--new); }
+  rt { font-size: 11px; color: var(--muted); font-family: "Hiragino Sans", sans-serif; }
+  .tok.st-sound rt { color: var(--ink); font-weight: 600; }
+  .hide-rt rt { visibility: hidden; }
+  .hide-rt .tok:hover rt { visibility: visible; }
+  .legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); margin-top: 8px; flex-wrap: wrap; }
+  .sw { display: inline-block; width: 14px; height: 10px; border-radius: 2px; vertical-align: middle; margin-right: 4px; }
+
+  #translation { font-size: 16px; white-space: pre-wrap; }
+  .spinner { color: var(--muted); font-size: 12px; }
+
+  /* details */
+  .card { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; }
+  .big { font-size: 26px; }
+  .kv { display: grid; grid-template-columns: 80px 1fr; gap: 2px 10px; font-size: 13px; margin-top: 6px; }
+  .kv b { color: var(--muted); font-weight: 500; }
+  .chain { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin: 6px 0; font-size: 15px; }
+  .chain .piece { border: 1px solid var(--line); border-radius: 6px; padding: 2px 8px; background: var(--bg); }
+  .chain .piece small { display: block; font-size: 11px; color: var(--muted); }
+  .chain .plus { color: var(--muted); }
+  .engines { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
+  .usage-row { border-top: 1px solid var(--line); padding: 8px 0; }
+  .ulabel { font-weight: 600; font-size: 13px; }
+  .ubar { height: 5px; background: var(--line); border-radius: 3px; overflow: hidden; margin: 4px 0 6px; }
+  .ubar i { display: block; height: 100%; background: var(--known); }
+  .ubar i.warn { background: var(--sound); } .ubar i.over { background: var(--new); }
+  .urow { display: flex; gap: 6px; align-items: center; margin-bottom: 4px; font-size: 13px; }
+  .urow input { font: inherit; font-size: 13px; padding: 4px 6px; border-radius: 6px; border: 1px solid var(--line);
+                background: var(--bg); color: var(--ink); }
+  .urow input[type=password] { flex: 1; min-width: 0; }
+  .urow button { white-space: nowrap; }
+  .states { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+  .states button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .kanji-row { display: flex; gap: 10px; align-items: flex-start; padding: 6px 0; border-top: 1px dashed var(--line); }
+  .kanji-row:first-child { border-top: 0; }
+  .kchar { font-size: 30px; line-height: 1; min-width: 38px; text-align: center; }
+  .kchar small { display: block; font-size: 11px; color: var(--muted); margin-top: 4px; }
+  .hun { font-weight: 600; }
+  .tip { color: var(--muted); font-size: 12px; }
+  .wordline { display: flex; gap: 10px; align-items: baseline; padding: 6px 0; border-top: 1px solid var(--line); cursor: pointer; }
+  .wordline:first-of-type { border-top: 0; }
+  .wordline .w { font-size: 20px; min-width: 90px; }
+  .tag { font-size: 11px; padding: 1px 6px; border-radius: 10px; border: 1px solid var(--line); color: var(--muted); }
+  .tag.sound { background: var(--sound-bg); border-color: var(--sound); color: var(--ink); }
+
+  /* modals */
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: none; z-index: 20;
+           align-items: center; justify-content: center; padding: 20px; }
+  .modal.open { display: flex; }
+  .modal .box { background: var(--panel); border-radius: 12px; padding: 16px; max-width: 95vw; max-height: 95vh; overflow: auto; }
+  #shotWrap { position: relative; display: inline-block; cursor: crosshair; user-select: none; margin-top: 10px; }
+  #shot { display: block; max-width: 88vw; max-height: 75vh; }
+  #sel { position: absolute; border: 2px solid #ff5a36; background: rgba(255,90,54,.15); display: none; pointer-events: none; }
+  textarea { width: 560px; max-width: 85vw; height: 220px; font: 15px/1.5 "Hiragino Sans", sans-serif;
+             background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
+  .perm { background: rgba(255,120,90,.15); border: 1px solid rgba(255,120,90,.5); border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; font-size: 13px; }
+  .perm button { font-size: 12px; padding: 2px 8px; border-radius: 5px; cursor: pointer; }
+  ruby { ruby-align: center; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Translate Monitor</h1>
+  <span class="dot" id="dot"></span><span id="statusText">연결 중…</span>
+  <button id="btnRegion" class="primary">영역 선택</button>
+  <button id="btnPause">일시정지</button>
+  <select id="rubyMode" title="후리가나 표시">
+    <option value="smart">후리가나: 모르는 한자만</option>
+    <option value="all">후리가나: 전부</option>
+    <option value="hover">후리가나: 마우스 올릴 때만</option>
+  </select>
+  <label style="font-size:13px" title="켜면 화면이 바뀔 때마다 Claude를 호출합니다 (유료)"><input type="checkbox" id="auto"> Claude 자동</label>
+  <button id="btnExplain" title="Claude로 번역·문법 설명 (유료)">Claude 설명</button>
+  <button id="btnVocab">내 단어장</button>
+</header>
+
+<main>
+  <div>
+    <section>
+      <h2>화면의 원문 — 단어를 클릭하면 자세히</h2>
+<div id="perm" class="perm" style="display:none">화면 기록 권한이 없어 배경화면만 보입니다.<br>
+      시스템 설정에서 <b>Translate Monitor</b>를 켜고 다시 시작하세요.
+      <div style="margin-top:6px"><button id="bPrivacy">설정 열기</button> <button id="bRestart">다시 시작</button></div></div>
+      <div id="original" class="jp"><span class="empty">아직 읽은 일본어가 없습니다.</span></div>
+      <div class="legend">
+        <span><span class="sw" style="background:var(--sound-bg);box-shadow:inset 0 -3px 0 var(--sound)"></span>소리로는 아는데 한자로 쓰인 단어</span>
+        <span><span class="sw" style="box-shadow:inset 0 -2px 0 var(--new)"></span>새 한자 단어</span>
+        <span><span class="sw" style="border-bottom:2px solid var(--line)"></span>활용 덩어리</span>
+      </div>
+    </section>
+    <section>
+      <h2>번역 <span class="spinner" id="spin"></span></h2>
+      <div id="translation" class="empty">—</div>
+      <div id="err" class="error"></div>
+    </section>
+    <section>
+      <h2>활용 · 문법 구조</h2>
+      <div id="grammar" class="empty">—</div>
+    </section>
+  </div>
+  <div>
+    <section>
+      <h2>번역 엔진</h2>
+      <div class="engines">
+        <label><input type="radio" name="engine" value="apple"> <b>Apple</b> <span class="tip">무료 · 오프라인</span></label>
+        <label><input type="radio" name="engine" value="google"> <b>Google</b> <span class="tip">월 50만 자 무료, 이후 100만 자당 $20</span></label>
+        <label><input type="radio" name="engine" value="azure"> <b>Azure</b> <span class="tip">무료(F0) 등급 월 200만 자</span></label>
+        <label><input type="radio" name="engine" value="deepl"> <b>DeepL</b> <span class="tip">Free 플랜 월 50만 자</span></label>
+        <label><input type="radio" name="engine" value="claude"> <b>Claude</b> <span class="tip">유료 · 문맥을 가장 잘 반영</span></label>
+      </div>
+      <div class="usage-row" data-eng="google">
+        <div class="ulabel">Google <span class="tip utext"></span></div>
+        <div class="ubar"><i></i></div>
+        <div class="urow">
+          <input type="password" data-secret="google_api_key" placeholder="Google Cloud Translation API 키" autocomplete="off">
+          <button class="ksave">키 저장</button>
+        </div>
+        <label class="tip"><input type="checkbox" class="ufree"> <span class="ufreeText"></span></label>
+      </div>
+      <div class="usage-row" data-eng="azure">
+        <div class="ulabel">Azure <span class="tip utext"></span></div>
+        <div class="ubar"><i></i></div>
+        <div class="urow">
+          <input type="password" data-secret="azure_key" placeholder="Azure Translator 키" autocomplete="off">
+          <input type="text" data-secret="azure_region" placeholder="지역 (예: eastasia)" autocomplete="off" style="width:130px">
+          <button class="ksave">저장</button>
+        </div>
+        <label class="tip"><input type="checkbox" class="ufree"> <span class="ufreeText"></span></label>
+        <div class="tip">무료(F0) 등급은 한도를 넘으면 Azure가 요청을 거절하므로 요금이 나오지 않습니다. 유료(S1) 등급은 첫 글자부터 100만 자당 $10입니다.</div>
+      </div>
+      <div class="usage-row" data-eng="deepl">
+        <div class="ulabel">DeepL <span class="tip utext"></span></div>
+        <div class="ubar"><i></i></div>
+        <div class="urow">
+          <input type="password" data-secret="deepl_key" placeholder="DeepL API 키 (Free 키는 :fx로 끝남)" autocomplete="off">
+          <button class="ksave">키 저장</button>
+        </div>
+        <label class="tip"><input type="checkbox" class="ufree"> <span class="ufreeText"></span></label>
+        <div class="tip">Free 플랜은 50만 자에서 DeepL이 스스로 멈추므로 요금이 나오지 않습니다. Pro 플랜은 월 기본료와 글자당 요금이 따로 붙습니다.</div>
+      </div>
+      <div class="usage-row">
+        <div class="ulabel">Claude <span id="cText" class="tip"></span></div>
+        <div class="ubar"><i id="cBar"></i></div>
+        <div class="urow"><span style="white-space:nowrap">월 예산 $</span>
+          <input type="number" id="cBudget" min="0" step="1" style="width:80px"> <button id="cSave">저장</button></div>
+        <div class="tip">예산에 닿으면 Claude 번역·설명을 멈추고 Apple로 전환합니다.</div>
+      </div>
+      <div id="engNote" class="tip" style="color:var(--new)"></div>
+      <div class="tip" style="margin-top:6px">사용량은 이 앱이 보낸 요청만 셉니다 (같은 계정의 다른 사용은 포함 안 됨). 매달 1일에 새로 셉니다.</div>
+    </section>
+    <section>
+      <h2>선택한 단어</h2>
+      <div id="detail" class="empty">원문에서 단어를 클릭하세요.</div>
+    </section>
+    <section>
+      <h2>한자 도우미</h2>
+      <div id="kanjiHelp" class="empty">—</div>
+    </section>
+  </div>
+</main>
+
+<div class="modal" id="regionModal"><div class="box">
+  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+    <b>읽을 영역을 드래그하세요</b>
+    <select id="monSel"></select>
+    <button id="btnReshot">다시 캡처</button>
+    <span style="margin-left:auto"></span>
+    <button id="btnRegionCancel">취소</button>
+    <button id="btnRegionSave" class="primary" disabled>이 영역 사용</button>
+  </div>
+  <div class="tip" style="margin-top:6px">이 창(Translate Monitor)은 영역 밖에 두세요. 안에 있으면 자기 자신을 읽습니다.</div>
+  <div id="shotWrap"><img id="shot" alt=""><div id="sel"></div></div>
+</div></div>
+
+<div class="modal" id="vocabModal"><div class="box">
+  <b>내 단어장 불러오기</b>
+  <p class="tip">이미 <b>소리로 아는</b> 단어를 붙여넣으세요 (히라가나/가타카나, 줄바꿈·공백·쉼표 구분).<br>
+    예: <span class="jp">かんたん たべる べんきょう ともだち</span> — 화면에 <span class="jp">簡単 / 食べる / 勉強 / 友達</span>처럼
+    한자로 나오면 노란색으로 표시하고 읽기를 크게 보여줍니다.<br>한자로 쓴 단어를 넣으면 "한자로도 앎"으로 저장됩니다.</p>
+  <textarea id="vocabText" class="jp" placeholder="かんたん&#10;たべる&#10;べんきょう"></textarea>
+  <div style="display:flex;gap:8px;align-items:center;margin-top:8px">
+    <span id="vocabInfo" class="tip"></span><span style="margin-left:auto"></span>
+    <button id="btnVocabClose">닫기</button><button id="btnVocabImport" class="primary">추가</button>
+  </div>
+</div></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const KANJI = /[㐀-鿿豈-﫿々]/;
+
+let S = null;            // latest server state
+let selected = null;     // {si, gi, ti}
+let rubyMode = localStorage.getItem("rubyMode") || "smart";
+$("rubyMode").value = rubyMode;
+
+async function api(path, body) {
+  const r = await fetch(path, body === undefined ? {} : {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+  return r.json();
+}
+
+async function poll() {
+  let since = -1;
+  for (;;) {
+    try {
+      const s = await api(`/api/state?since=${since}`);
+      since = s.version; S = s; render();
+    } catch (e) {
+      $("statusText").textContent = "서버 연결 끊김 — app.py가 실행 중인지 확인하세요";
+      $("dot").className = "dot error";
+      await new Promise(r => setTimeout(r, 2000));
+    }
+  }
+}
+
+const STATUS = {"no-permission": "화면 기록 권한 필요", watching: "화면 감시 중", reading: "읽는 중…", paused: "일시정지", "no-region": "영역을 먼저 선택하세요", error: "오류", idle: "준비"};
+
+let lastText = null;
+function render() {
+  if (S.text !== lastText) { lastText = S.text; selected = null; }
+  if (S.selected) selected = S.selected;
+  $("dot").className = "dot " + S.status;
+  $("perm").style.display = S.status === "no-permission" ? "block" : "none";
+  $("statusText").textContent = STATUS[S.status] + (S.region ? ` · ${S.region.width}×${S.region.height}` : "") + ` · ${S.model}`;
+  $("btnPause").textContent = S.paused ? "다시 시작" : "일시정지";
+  $("auto").checked = S.auto_explain;
+  $("spin").textContent = S.analyzing ? "Claude가 분석 중…" : (S.analysis && S.analysis_text !== S.text ? "(이전 화면의 분석)" : "");
+  $("err").textContent = S.error || "";
+  renderEngine();
+  renderOriginal(); renderTranslation(); renderGrammar(); renderKanjiHelp(); renderDetail();
+}
+
+const fmtN = (n) => n.toLocaleString("ko-KR");
+function setBar(el, ratio) {
+  el.style.width = Math.min(100, ratio * 100) + "%";
+  el.className = ratio >= 1 ? "over" : ratio >= 0.8 ? "warn" : "";
+}
+function renderEngine() {
+  const u = S.usage;
+  document.querySelectorAll('input[name=engine]').forEach(r => r.checked = r.value === S.engine);
+  document.querySelectorAll(".usage-row[data-eng]").forEach(row => {
+    const e = row.dataset.eng, chars = u[e + "_chars"], limit = u[e + "_limit"], free = u[e + "_free"];
+    const plan = e === "deepl" && S.deepl_plan ? (S.deepl_plan === "free" ? " · Free 키" : " · Pro 키") : "";
+    row.querySelector(".utext").textContent = `이번 달 ${fmtN(chars)} / ${fmtN(limit)}자 (무료 ${fmtN(free)}자)` +
+      (u[e + "_usd"] > 0 ? ` · 초과 요금 약 $${u[e + "_usd"].toFixed(2)}` : "") +
+      (S.keys_set[e] ? " · 키 저장됨" : " · 키 없음") + plan;
+    setBar(row.querySelector(".ubar i"), chars / limit);
+    row.querySelector(".ufree").checked = S.free_only[e];
+    row.querySelector(".ufreeText").textContent = `${fmtN(limit)}자에 닿으면 Apple로 전환 (무료 ${fmtN(free)}자 안에서만 사용)`;
+    const region = row.querySelector('[data-secret=azure_region]');
+    if (region && document.activeElement !== region && !region.dataset.edited) region.value = S.azure_region || "";
+  });
+  $("cText").textContent = `이번 달 약 $${u.claude_usd.toFixed(2)} / $${u.claude_budget.toFixed(2)} · ${fmtN(u.claude_calls)}회 · ${fmtN(u.claude_tokens)} 토큰`;
+  setBar($("cBar"), u.claude_budget ? u.claude_usd / u.claude_budget : 1);
+  if (document.activeElement !== $("cBudget")) $("cBudget").value = u.claude_budget;
+  $("engNote").textContent = S.engine_note || "";
+  const hk = S.hotkeys || {}, hkErr = Object.entries(S.hotkey_errors || {});
+  $("btnRegion").title = `단축키: ${hk.region} 드래그로 영역 선택 · ${hk.full} 전체화면 전환` +
+    (hkErr.length ? "\n등록 실패: " + hkErr.map(([k, v]) => `${k} (${v})`).join(", ") : "");
+}
+
+function tokRuby(t) {
+  const showRt = rubyMode === "all" || rubyMode === "hover" || t.status !== "known";
+  return t.ruby.map(([txt, rt]) => rt && showRt ? `<ruby>${esc(txt)}<rt>${esc(rt)}</rt></ruby>` : esc(txt)).join("");
+}
+
+function renderOriginal() {
+  const el = $("original");
+  el.classList.toggle("hide-rt", rubyMode === "hover");
+  if (!S.sentences.length) { el.innerHTML = `<span class="empty">${S.region ? "영역 안에 일본어가 보이지 않습니다." : "‘영역 선택’으로 읽을 화면 부분을 지정하세요."}</span>`; return; }
+  el.innerHTML = S.sentences.map((groups, si) => `<div class="sent">` + groups.map((g, gi) =>
+    `<span class="grp${g.tokens.length > 1 ? " conj" : ""}">` + g.tokens.map((t, ti) => {
+      const cls = ["tok", t.status ? "st-" + t.status : "", t.kanji ? "kanji" : "",
+                   selected && selected.si === si && selected.gi === gi && selected.ti === ti ? "sel" : ""].join(" ");
+      return `<span class="${cls}" data-k="${si},${gi},${ti}">${tokRuby(t)}</span>`;
+    }).join("") + (g.tokens.at(-1).space ? " " : "") + `</span>`).join("") + `</div>`).join("");
+}
+
+function renderTranslation() {
+  const a = S.analysis, fresh = a && S.analysis_text === S.text;
+  const local = S.local_text === S.text && S.local_translation;
+  let html = "";
+  const ENG = {apple: "Apple", google: "Google", azure: "Azure", deepl: "DeepL", claude: "Claude"};
+  if (local) html += `<div>${esc(S.local_translation)} <span class="tag">${ENG[S.engine_used] || "Apple"}</span></div>`;
+  if (fresh) html += `<div style="margin-top:6px">${esc(a.translation)} <span class="tag">Claude</span></div>`;
+  if (!html && S.text) html = `<span class="empty">${esc(S.translator_status === "ready" ? "번역 중…" : S.translator_msg)}</span>`;
+  $("translation").className = html ? "" : "empty";
+  $("translation").innerHTML = html || "—";
+}
+
+function chainHTML(g) {
+  return `<div class="chain jp">` + g.tokens.map((t, i) => {
+    const note = t.aux_ko || (i === 0 ? `${t.pos_ko}${t.cform ? " · " + t.cform.split("-")[0] : ""}` : t.pos_ko);
+    return (i ? `<span class="plus">+</span>` : "") + `<span class="piece">${esc(t.base)}<small>${esc(t.surface !== t.base ? t.surface + " · " : "")}${esc(note)}</small></span>`;
+  }).join("") + `</div>`;
+}
+
+function renderGrammar() {
+  const groups = S.sentences.flat().filter(g => g.tokens.length > 1);
+  const notes = (S.analysis && S.analysis.grammar) || [];
+  if (!groups.length && !notes.length) { $("grammar").innerHTML = "—"; $("grammar").className = "empty"; return; }
+  $("grammar").className = "";
+  const seen = new Set(), used = new Set();
+  let html = "";
+  for (const g of groups) {
+    if (seen.has(g.surface)) continue; seen.add(g.surface);
+    const n = notes.find(n => n.phrase === g.surface || n.phrase.includes(g.surface) || g.surface.includes(n.phrase));
+    if (n) used.add(n);
+    html += `<div class="card"><span class="jp" style="font-size:18px">${esc(g.surface)}</span>${chainHTML(g)}` +
+      (n ? `<div>${esc(n.breakdown)}</div><div class="tip">${esc(n.explanation)}</div>` : "") + `</div>`;
+  }
+  for (const n of notes) if (!used.has(n)) html += `<div class="card"><span class="jp" style="font-size:18px">${esc(n.phrase)}</span> <span class="tag">${esc(n.base)}</span><div>${esc(n.breakdown)}</div><div class="tip">${esc(n.explanation)}</div></div>`;
+  $("grammar").innerHTML = html;
+}
+
+function wordInfo(base) { return S.analysis && S.analysis.words.find(w => w.word === base); }
+function hanjaLabel(t, w) { return w && w.hanja_ko ? w.hanja_ko : (t && t.hanja_ko ? "한자음 " + t.hanja_ko : ""); }
+function kanjiInfo(ch) { return S.analysis && S.analysis.kanji.find(k => k.char === ch); }
+
+function kanjiRows(t) {
+  return (t.kanji_info || []).map(ki => {
+    const k = kanjiInfo(ki.ch);
+    const head = k ? esc(k.hun_eum) : esc(ki.ko.split(",").join(" · "));
+    return `<div class="kanji-row"><div class="kchar jp">${esc(ki.ch)}${k && k.traditional ? `<small>${esc(k.traditional)}</small>` : ""}</div><div>
+      <div><span class="hun">${head}</span> <span class="tip">${esc(ki.meaning)}</span></div>
+      <div class="jp" style="font-size:13px">음 ${esc(ki.on || "—")} · 훈 ${esc(ki.kun || "—")}${ki.jlpt ? ` <span class="tag">구JLPT ${ki.jlpt}급</span>` : ""}</div>
+      ${k ? `<div class="tip">${esc(k.tip)}</div>` : ""}</div></div>`;
+  }).join("");
+}
+
+function renderKanjiHelp() {
+  const toks = new Map();
+  for (const t of S.sentences.flat().flatMap(g => g.tokens))
+    if (t.kanji && t.status && t.status !== "known" && !toks.has(t.base)) toks.set(t.base, t);
+  if (!toks.size) { $("kanjiHelp").className = "empty"; $("kanjiHelp").textContent = S.sentences.length ? "모르는 한자 단어가 없습니다 🎉" : "—"; return; }
+  const list = [...toks.values()].sort((a, b) => (a.status === "sound" ? 0 : 1) - (b.status === "sound" ? 0 : 1));
+  $("kanjiHelp").className = "";
+  $("kanjiHelp").innerHTML = list.map(t => {
+    const w = wordInfo(t.base), h = hanjaLabel(t, w);
+    return `<div class="wordline" data-base="${esc(t.base)}"><span class="w jp"><ruby>${esc(t.base)}<rt>${esc(t.base_reading)}</rt></ruby></span>
+      <span>${t.status === "sound" ? `<span class="tag sound">아는 단어: ${esc(t.base_reading)}</span> ` : ""}${h ? `<span class="tag">${esc(h)}</span> ` : ""}
+      ${w ? esc(w.meaning) : `<span class="tip">${esc(t.gloss)}</span>`}</span></div>`;
+  }).join("");
+}
+
+function findTok(base) {
+  for (const [si, s] of S.sentences.entries()) for (const [gi, g] of s.entries()) for (const [ti, t] of g.tokens.entries())
+    if (t.base === base) return {si, gi, ti};
+  return null;
+}
+
+function renderDetail() {
+  if (!selected || !S.sentences[selected.si] || !S.sentences[selected.si][selected.gi]) { $("detail").className = "empty"; $("detail").textContent = "원문에서 단어를 클릭하세요."; return; }
+  const g = S.sentences[selected.si][selected.gi], t = g.tokens[selected.ti];
+  if (!t) return;
+  const w = wordInfo(t.base);
+  const st = t.status;
+  $("detail").className = "";
+  $("detail").innerHTML = `<div class="card">
+    <div class="big jp"><ruby>${esc(t.base)}<rt>${esc(t.base_reading)}</rt></ruby>
+      ${t.surface !== t.base ? `<span class="tip" style="font-size:14px">← 화면: ${esc(t.surface)}</span>` : ""}</div>
+    <div style="font-size:15px;margin-top:4px">${w ? esc(w.meaning) : ""} ${hanjaLabel(t, w) ? `<span class="tag">${esc(hanjaLabel(t, w))}</span>` : ""}</div>
+    ${t.gloss ? `<div class="tip">사전(영어): ${esc(t.gloss)}</div>` : ""}
+    <div class="kv"><b>품사</b><span>${esc(t.pos_ko)}</span>
+      ${t.ctype ? `<b>활용 종류</b><span class="jp">${esc(t.ctype)}</span>` : ""}
+      ${t.cform ? `<b>활용형</b><span>${esc(t.cform_ko)}</span>` : ""}
+      ${t.aux_ko ? `<b>역할</b><span>${esc(t.aux_ko)}</span>` : ""}</div>
+    ${g.tokens.length > 1 ? `<div class="tip" style="margin-top:8px">이 단어가 포함된 활용 덩어리: <span class="jp">${esc(g.surface)}</span></div>${chainHTML(g)}` : ""}
+    ${st ? `<div class="states">
+      <button data-st="new" class="${st === "new" ? "on" : ""}">모름</button>
+      <button data-st="sound" class="${st === "sound" ? "on" : ""}">소리로는 앎${t.kanji ? " (한자는 모름)" : ""}</button>
+      ${t.kanji ? `<button data-st="known" class="${st === "known" ? "on" : ""}">한자로도 앎</button>` : ""}
+    </div>` : ""}
+  </div>` + (t.kanji_info && t.kanji_info.length ? `<div class="card">${kanjiRows(t)}</div>` : "");
+  $("detail").querySelectorAll("[data-st]").forEach(b => b.onclick = () =>
+    api("/api/vocab", {base: t.base, base_reading: t.base_reading, state: b.dataset.st}));
+}
+
+$("original").addEventListener("click", e => {
+  const el = e.target.closest(".tok"); if (!el) return;
+  const [si, gi, ti] = el.dataset.k.split(",").map(Number);
+  selected = {si, gi, ti}; renderOriginal(); renderDetail();
+  api("/api/select", {selected});
+});
+$("kanjiHelp").addEventListener("click", e => {
+  const el = e.target.closest(".wordline"); if (!el) return;
+  const p = findTok(el.dataset.base); if (p) { selected = p; renderOriginal(); renderDetail(); api("/api/select", {selected}); }
+});
+$("rubyMode").onchange = e => { rubyMode = e.target.value; localStorage.setItem("rubyMode", rubyMode); renderOriginal(); };
+$("btnPause").onclick = () => api("/api/pause", {paused: !S.paused});
+$("auto").onchange = e => api("/api/auto", {auto_explain: e.target.checked});
+document.querySelectorAll('input[name=engine]').forEach(r => r.onchange = () => api("/api/engine", {engine: r.value}));
+document.querySelectorAll(".usage-row[data-eng]").forEach(row => {
+  const e = row.dataset.eng;
+  row.querySelectorAll("[data-secret]").forEach(i => i.oninput = () => i.dataset.edited = "1");
+  row.querySelector(".ksave").onclick = async () => {
+    const body = {};
+    row.querySelectorAll("[data-secret]").forEach(i => {
+      // keys are sent only when typed (an empty box keeps the saved key); the region is plain text
+      if (i.type !== "password" || i.value.trim()) body[i.dataset.secret] = i.value.trim();
+    });
+    await api("/api/settings", body);
+    row.querySelectorAll("[data-secret]").forEach(i => { delete i.dataset.edited; if (i.type === "password") i.value = ""; });
+  };
+  row.querySelector(".ufree").onchange = ev => api("/api/settings", {free_only: {[e]: ev.target.checked}});
+});
+$("cSave").onclick = () => api("/api/settings", {claude_budget: +$("cBudget").value || 0});
+$("btnExplain").onclick = () => api("/api/explain", {});
+
+/* ---- vocab modal ---- */
+$("btnVocab").onclick = () => { $("vocabInfo").textContent = `저장됨: 소리로 아는 단어 ${S.vocab_counts.sound}개 · 한자로도 아는 단어 ${S.vocab_counts.kanji}개`; $("vocabModal").classList.add("open"); };
+$("btnVocabClose").onclick = () => $("vocabModal").classList.remove("open");
+$("btnVocabImport").onclick = async () => {
+  const r = await api("/api/vocab/import", {text: $("vocabText").value});
+  $("vocabInfo").textContent = `${r.added}개 새로 추가했습니다.`; $("vocabText").value = "";
+};
+
+/* ---- region picker ---- */
+let monitors = [], drag = null, rect = null;
+async function loadShot() {
+  const idx = $("monSel").value;
+  $("shot").src = `/api/screenshot?monitor=${idx}&t=${Date.now()}`;
+  $("sel").style.display = "none"; rect = null; $("btnRegionSave").disabled = true;
+}
+$("btnRegion").onclick = async () => {
+  monitors = await api("/api/monitors");
+  $("monSel").innerHTML = monitors.map(m => `<option value="${m.index}">모니터 ${m.index} (${m.width}×${m.height})</option>`).join("");
+  $("regionModal").classList.add("open"); loadShot();
+};
+$("monSel").onchange = loadShot; $("btnReshot").onclick = loadShot;
+$("btnRegionCancel").onclick = () => $("regionModal").classList.remove("open");
+const wrap = $("shotWrap");
+const pt = e => { const b = $("shot").getBoundingClientRect(); return {x: Math.max(0, Math.min(b.width, e.clientX - b.left)), y: Math.max(0, Math.min(b.height, e.clientY - b.top))}; };
+wrap.addEventListener("mousedown", e => { drag = pt(e); e.preventDefault(); });
+window.addEventListener("mousemove", e => {
+  if (!drag) return; const p = pt(e);
+  rect = {x: Math.min(drag.x, p.x), y: Math.min(drag.y, p.y), w: Math.abs(p.x - drag.x), h: Math.abs(p.y - drag.y)};
+  Object.assign($("sel").style, {display: "block", left: rect.x + "px", top: rect.y + "px", width: rect.w + "px", height: rect.h + "px"});
+});
+window.addEventListener("mouseup", () => { if (drag) { drag = null; $("btnRegionSave").disabled = !(rect && rect.w > 10 && rect.h > 10); } });
+$("btnRegionSave").onclick = async () => {
+  const m = monitors.find(m => String(m.index) === $("monSel").value), b = $("shot").getBoundingClientRect();
+  const sx = m.width / b.width, sy = m.height / b.height;
+  await api("/api/region", {region: {left: m.left + rect.x * sx, top: m.top + rect.y * sy, width: rect.w * sx, height: rect.h * sy}});
+  $("regionModal").classList.remove("open");
+};
+
+$("bPrivacy").onclick = () => api("/api/open_privacy", {});
+$("bRestart").onclick = () => api("/api/restart", {});
+poll();
+</script>
+</body>
+</html>
