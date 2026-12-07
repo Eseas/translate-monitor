@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>영역 선택</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; cursor: crosshair;
+               font-family: -apple-system, sans-serif; user-select: none; -webkit-user-select: none; }
+  #shade { position: fixed; inset: 0; background: rgba(0,0,0,.35); }
+  #box { position: fixed; display: none; border: 2px solid #6cb4ff; background: rgba(108,180,255,.12);
+         box-shadow: 0 0 0 9999px rgba(0,0,0,.35); }
+  #size { position: absolute; right: 0; bottom: -24px; font-size: 12px; color: #fff; background: rgba(0,0,0,.7);
+          padding: 2px 6px; border-radius: 4px; white-space: nowrap; }
+  #help { position: fixed; top: 40%; left: 50%; transform: translate(-50%, -50%); color: #fff; font-size: 16px;
+          background: rgba(20,20,22,.85); padding: 14px 20px; border-radius: 10px; text-align: center; line-height: 1.7; }
+  #help small { color: #bbb; font-size: 13px; }
+  body.dragging #shade, body.dragging #help { display: none; }
+</style>
+</head>
+<body>
+<div id="shade"></div>
+<div id="box"><span id="size"></span></div>
+<div id="help">드래그해서 읽을 영역을 고르세요<br>
+  <small>Esc 취소 · Enter 이 화면 전체 · <span id="hkFull"></span>로 전체화면 전환</small></div>
+<script>
+const $ = (id) => document.getElementById(id);
+const native = () => window.pywebview && window.pywebview.api;
+let origin = [0, 0], screenRect = null, start = null, rect = null;
+
+// called by desktop.py when the window is shown: where the window's top-left is, in global points
+// and the whole screen it covers (for Enter)
+function begin(ox, oy, fullKey, scr) {
+  origin = [ox, oy];
+  screenRect = scr;
+  start = rect = null;
+  document.body.classList.remove("dragging");
+  $("box").style.display = "none";
+  $("hkFull").textContent = fullKey || "";
+}
+
+async function finish(region) {
+  if (region) {
+    await fetch("/api/region", {method: "POST", headers: {"Content-Type": "application/json"},
+                                body: JSON.stringify({region})});
+  }
+  native() && native().select_done();
+}
+
+addEventListener("mousedown", e => {
+  if (e.button !== 0) return;
+  start = [e.clientX, e.clientY];
+  rect = null;
+});
+addEventListener("mousemove", e => {
+  if (!start) return;
+  const x = Math.min(start[0], e.clientX), y = Math.min(start[1], e.clientY);
+  const w = Math.abs(e.clientX - start[0]), h = Math.abs(e.clientY - start[1]);
+  rect = {x, y, w, h};
+  document.body.classList.add("dragging");
+  Object.assign($("box").style, {display: "block", left: x + "px", top: y + "px", width: w + "px", height: h + "px"});
+  $("size").textContent = `${Math.round(w)} × ${Math.round(h)}`;
+});
+addEventListener("mouseup", () => {
+  if (!start) return;
+  start = null;
+  if (!rect || rect.w < 20 || rect.h < 12) {  // a click or a tiny drag: try again
+    document.body.classList.remove("dragging");
+    $("box").style.display = "none";
+    return;
+  }
+  finish({left: Math.round(origin[0] + rect.x), top: Math.round(origin[1] + rect.y),
+          width: Math.round(rect.w), height: Math.round(rect.h)});
+});
+addEventListener("keydown", e => {
+  if (e.key === "Escape") finish(null);
+  if (e.key === "Enter" && screenRect) finish(screenRect);
+});
+addEventListener("contextmenu", e => { e.preventDefault(); finish(null); });
+</script>
+</body>
+</html>
