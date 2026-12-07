@@ -10,14 +10,14 @@
          -webkit-user-select: none; user-select: none; }
   #card { margin: 4px; border-radius: 12px; background: rgba(22, 22, 26, var(--bg));
           border: 1px solid rgba(255,255,255,.12); box-shadow: 0 1px 4px rgba(0,0,0,.3); overflow: hidden; }
-  #bar { display: flex; align-items: center; gap: 4px; padding: 4px 8px; cursor: move;
+  #bar { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; padding: 4px 8px; cursor: move;
          background: rgba(255,255,255,.05); border-bottom: 1px solid rgba(255,255,255,.08); }
   #bar .dot { width: 8px; height: 8px; border-radius: 50%; background: #888; flex: none; }
   .dot.watching { background: #6cc283 !important; } .dot.reading { background: #7fb2e5 !important; }
   .dot.error { background: #ff7b6b !important; }
-  #status { font-size: 11px; color: #aaa; margin-right: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #status { min-width: 48px; font-size: 11px; color: #aaa; margin-right: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #bar button { font: inherit; font-size: 11px; color: #ddd; background: transparent; border: 1px solid transparent;
-                border-radius: 5px; padding: 1px 6px; cursor: pointer; }
+                border-radius: 5px; padding: 1px 6px; cursor: pointer; white-space: nowrap; flex: none; }
   #bar button:hover { border-color: rgba(255,255,255,.25); background: rgba(255,255,255,.08); }
   #body { padding: 6px 12px 10px; max-height: calc(100vh - 44px); overflow-y: auto; }
   #orig { font-family: "Hiragino Mincho ProN", "Hiragino Sans", serif; font-size: var(--fs); line-height: 2.1; }
@@ -79,7 +79,8 @@
     <button id="bLabels" title="화면의 문구 바로 아래에 번역 자막 표시 (끔 → 번역 → 원문+번역)">자막</button>
     <button id="bCollapse" title="오버레이 접기/펼치기">▾</button>
     <button id="bPanel" title="자세히 보기 창">상세</button>
-    <button id="bQuit" title="숨기기 — 화면 읽기와 번역은 계속, 위치별 자막으로 표시 (메뉴 막대 訳 아이콘에서 다시 보기·종료)">✕</button>
+    <button id="bHide" title="숨기기 — 화면 읽기와 번역은 계속, 위치별 자막으로 표시 (메뉴 막대 訳 아이콘에서 다시 보기)">—</button>
+    <button id="bQuit" title="완전 종료">✕</button>
   </div>
   <div id="meter" style="display:none"><div class="mtext"></div><div class="mbar"><i></i></div></div>
   <div id="body">
@@ -213,7 +214,7 @@ function renderHotkeys() {
   $("bRegion").title = `드래그해서 읽을 영역 선택 (${hk.region || ""})`;
   $("bFull").title = `마우스가 있는 화면 전체 읽기, 다시 누르면 이전 영역 (${hk.full || ""})`;
   $("bPause").title = `${S.paused ? "다시 읽기" : "일시정지"} (${hk.pause || ""})`;
-  $("bQuit").title = `숨기기 — 화면 읽기와 번역은 계속, 위치별 자막으로 표시 (${hk.hide || ""}로 다시 보기 · 종료는 메뉴 막대 訳 아이콘)`;
+  $("bHide").title = `숨기기 — 화면 읽기와 번역은 계속, 위치별 자막으로 표시 (${hk.hide || ""} 또는 메뉴 막대 訳 아이콘으로 다시 보기)`;
   $("bFull").classList.toggle("on", !!S.region_full);
 }
 
@@ -273,7 +274,8 @@ function applyCollapse() { document.body.classList.toggle("collapsed", collapsed
 $("bCollapse").onclick = () => { collapsed = !collapsed; localStorage.setItem("ov.collapsed", collapsed ? "1" : "0"); applyCollapse(); };
 applyCollapse();
 $("bPanel").onclick = () => native() ? native().toggle_panel() : window.open("/", "_blank");
-$("bQuit").onclick = () => native() && native().hide_app();
+$("bHide").onclick = () => native() && native().hide_app();
+$("bQuit").onclick = () => native() && native().quit();
 
 applyPrefs();
 $("bPrivacy").onclick = () => api("/api/open_privacy", {});
